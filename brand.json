@@ -1,0 +1,11 @@
+{
+  "name": "QuotaDeck",
+  "slug": "quotadeck",
+  "identifier": "dev.quotadeck.desktop",
+  "version": "0.1.0",
+  "taglineEn": "Unified AI subscription & API quota monitor",
+  "taglineTr": "Tek ekranda AI abonelik ve API kota takibi",
+  "repoUrl": "https://github.com/canyrtcn/QuotaDeck",
+  "author": "QuotaDeck Contributors",
+  "license": "MIT"
+}
