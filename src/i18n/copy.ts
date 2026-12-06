@@ -112,6 +112,7 @@ export const tr = {
   interval0: 'Kapalı (Manuel)',
   noMatchingProviders: 'Eşleşen Platform Yok',
   previewBadge: 'Önizleme',
+  githubProfileTooltip: 'GitHub — github.com/canyrtcn',
 };
 
 export type Copy = typeof tr;
@@ -230,6 +231,7 @@ export const en: Copy = {
   interval0: 'Off (Manual)',
   noMatchingProviders: 'No Matching Platforms',
   previewBadge: 'Preview',
+  githubProfileTooltip: 'GitHub — github.com/canyrtcn',
 };
 
 export function getCopy(lang: 'tr' | 'en'): Copy {

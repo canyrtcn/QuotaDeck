@@ -1,17 +1,38 @@
+# Dependencies & frontend build
 node_modules/
 dist/
+dist-ssr/
+coverage/
+*.tsbuildinfo
+*.local
+
+# Rust & Tauri build artifacts
 src-tauri/target/
 src-tauri/gen/
-.DS_Store
-Thumbs.db
-*.log
-.env
-.env.*
-.vscode/
-.idea/
+src-tauri/WixTools/
+
+# Installers & release bundles
 *.exe
 *.msi
 *.dmg
+*.app
 *.AppImage
 *.deb
 *.rpm
+*.tar.gz
+*.sig
+
+# Environment & secrets
+.env
+.env.*
+
+# Logs
+*.log
+
+# Editors & OS metadata
+.vscode/
+.idea/
+.DS_Store
+._*
+Thumbs.db
+Desktop.ini

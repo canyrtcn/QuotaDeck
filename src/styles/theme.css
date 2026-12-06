@@ -1156,9 +1156,42 @@ select {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
   font-size: 11.5px;
   color: var(--fg-muted);
   font-variant-numeric: tabular-nums;
+}
+
+.footer-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.footer-sep {
+  opacity: 0.55;
+}
+
+.footer-github-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 6px;
+  margin: -2px 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--fg-muted);
+  font: inherit;
+  cursor: pointer;
+  transition: color 140ms ease, background-color 140ms ease;
+}
+
+.footer-github-link:hover,
+.footer-github-link:focus-visible {
+  color: var(--fg);
+  background: var(--bg-hover, rgba(128, 128, 128, 0.12));
+  outline: none;
 }
 
 /* Tooltip */

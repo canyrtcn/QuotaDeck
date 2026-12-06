@@ -3,6 +3,8 @@ name = "quotadeck"
 version = "0.1.0"
 description = "QuotaDeck - Unified AI subscription & API quota monitor"
 authors = ["QuotaDeck Contributors"]
+license = "MIT"
+repository = "https://github.com/canyrtcn/QuotaDeck"
 edition = "2021"
 rust-version = "1.80"
 

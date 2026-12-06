@@ -44,8 +44,14 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "publisher": "QuotaDeck Contributors",
+    "copyright": "Copyright (c) 2026 QuotaDeck Contributors",
+    "homepage": "https://github.com/canyrtcn/QuotaDeck",
+    "license": "MIT",
+    "licenseFile": "../LICENSE",
     "category": "DeveloperTool",
     "shortDescription": "Unified AI subscription and API quota monitor",
+    "longDescription": "Lightweight, privacy-first desktop dashboard and system tray monitor for tracking AI subscription windows, coding plans, and API credit balances across 14 platforms.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -54,8 +60,58 @@
       "icons/icon.ico"
     ],
     "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper",
+        "silent": true
+      },
+      "allowDowngrades": true,
       "nsis": {
-        "installMode": "currentUser"
+        "installMode": "currentUser",
+        "languages": [
+          "English",
+          "Turkish"
+        ],
+        "displayLanguageSelector": true,
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico",
+        "headerImage": "installer/nsis-header.bmp",
+        "sidebarImage": "installer/nsis-sidebar.bmp",
+        "compression": "lzma"
+      },
+      "wix": {
+        "upgradeCode": "d19c943c-669e-591b-a8d6-280ad933c39c",
+        "language": [
+          "en-US"
+        ]
+      }
+    },
+    "macOS": {
+      "minimumSystemVersion": "11.0",
+      "dmg": {
+        "windowSize": {
+          "width": 660,
+          "height": 400
+        },
+        "appPosition": {
+          "x": 180,
+          "y": 170
+        },
+        "applicationFolderPosition": {
+          "x": 480,
+          "y": 170
+        }
+      }
+    },
+    "linux": {
+      "deb": {
+        "section": "utils",
+        "priority": "optional"
+      },
+      "rpm": {
+        "release": "1"
+      },
+      "appimage": {
+        "bundleMediaFramework": false
       }
     }
   }
