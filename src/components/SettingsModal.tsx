@@ -40,6 +40,7 @@ interface SettingsModalProps {
   onChange: (next: AppSettings) => void;
   onConfigureProvider: (provider: ProviderSnapshot) => void;
   onClose: () => void;
+  escapeEnabled?: boolean;
 }
 
 function isDetectedOrConnected(p: ProviderSnapshot): boolean {
@@ -83,17 +84,19 @@ export function SettingsModal({
   onChange,
   onConfigureProvider,
   onClose,
+  escapeEnabled = true,
 }: SettingsModalProps) {
   const [tab, setTab] = useState<SettingsTab>(initialTab);
   const [query, setQuery] = useState('');
 
   useEffect(() => {
+    if (!escapeEnabled) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, [escapeEnabled, onClose]);
 
   const patch = (partial: Partial<AppSettings>) => {
     onChange({ ...settings, ...partial });

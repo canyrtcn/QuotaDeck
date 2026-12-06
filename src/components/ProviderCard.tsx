@@ -171,7 +171,7 @@ export function ProviderCard({
                 displayMode === 'remaining' ? win.remaining_percent : win.used_percent;
               const modeTag =
                 displayMode === 'remaining' ? copy.remainingShort : copy.usedShort;
-              const remSecs = getRemainingSeconds(win, nowMs);
+              const remSecs = getRemainingSeconds(win, nowMs, provider.updated_at);
               const absReset = formatResetAbsolute(win.reset_at, lang);
               const tip = lang === 'en' ? win.tooltip_en : win.tooltip_tr;
 
@@ -211,7 +211,7 @@ export function ProviderCard({
                   >
                     <div
                       className={`bar-fill fill-${tone}`}
-                      style={{ width: `${Math.max(1.5, Math.min(100, pct))}%` }}
+                      style={{ width: `${pct <= 0 ? 0 : Math.max(1.5, Math.min(100, pct))}%` }}
                     />
                     <span className="bar-tick" style={{ left: '25%' }} aria-hidden="true" />
                     <span className="bar-tick" style={{ left: '50%' }} aria-hidden="true" />
@@ -234,12 +234,7 @@ export function ProviderCard({
                       : copy.spentLabel}
                   </span>
                   <Tooltip
-                    text={
-                      provider.credits.note ||
-                      (lang === 'tr'
-                        ? 'Sağlayıcı API kredi bakiyesi ve harcama özeti.'
-                        : 'Provider API credit balance and spend summary.')
-                    }
+                    text={provider.credits.note || copy.creditSummaryFallbackTip}
                     iconSize={12}
                   />
                 </span>
@@ -270,7 +265,7 @@ export function ProviderCard({
               >
                 <div
                   className={`bar-fill fill-${creditTone}`}
-                  style={{ width: `${Math.max(1.5, Math.min(100, creditRatio))}%` }}
+                  style={{ width: `${creditRatio <= 0 ? 0 : Math.max(1.5, Math.min(100, creditRatio))}%` }}
                 />
                 <span className="bar-tick" style={{ left: '25%' }} aria-hidden="true" />
                 <span className="bar-tick" style={{ left: '50%' }} aria-hidden="true" />

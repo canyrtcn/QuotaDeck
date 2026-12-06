@@ -131,7 +131,7 @@ export function App() {
   });
   const [toast, setToast] = useState<ToastState | null>(null);
   const toastTimer = useRef<number | null>(null);
-  const [appVersion, setAppVersion] = useState<string>('0.1.0');
+  const [appVersion, setAppVersion] = useState<string>('0.1.1');
   const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState<boolean>(false);
   const [installingUpdate, setInstallingUpdate] = useState<boolean>(false);
@@ -145,6 +145,10 @@ export function App() {
   const stackRef = useRef<HTMLDivElement | null>(null);
   const settingsRef = useRef<AppSettings>(settings);
   settingsRef.current = settings;
+  const loadSeqRef = useRef<number>(0);
+  const loadingRef = useRef<boolean>(false);
+  const settingsVersionRef = useRef<number>(0);
+  const initialSettingsLoadedRef = useRef<boolean>(false);
 
   const copy = useMemo(() => getCopy(settings.language), [settings.language]);
   const previewMode = !isTauriRuntime();
@@ -157,21 +161,34 @@ export function App() {
   }, []);
 
   const loadAll = useCallback(async () => {
+    const reqId = ++loadSeqRef.current;
+    const settingsVerAtStart = settingsVersionRef.current;
+    loadingRef.current = true;
     setLoading(true);
     try {
       const state = await refreshAll();
+      if (reqId !== loadSeqRef.current) return;
       setProviders(state.providers);
-      setSettings({
-        ...DEFAULT_SETTINGS,
-        ...state.settings,
-        provider_order: state.settings.provider_order ?? [],
-      });
+      if (!initialSettingsLoadedRef.current || settingsVersionRef.current === settingsVerAtStart) {
+        initialSettingsLoadedRef.current = true;
+        setSettings({
+          ...DEFAULT_SETTINGS,
+          ...state.settings,
+          provider_order: state.settings.provider_order ?? [],
+        });
+      }
       setRefreshedAt(state.refreshed_at);
       setConfigPath(state.config_path);
+      setNowMs(Date.now());
     } catch (err) {
-      showToast(err instanceof Error ? err.message : String(err));
+      if (reqId === loadSeqRef.current) {
+        showToast(err instanceof Error ? err.message : String(err));
+      }
     } finally {
-      setLoading(false);
+      if (reqId === loadSeqRef.current) {
+        loadingRef.current = false;
+        setLoading(false);
+      }
     }
   }, [showToast]);
 
@@ -287,7 +304,9 @@ export function App() {
       return;
     }
     const timer = window.setInterval(() => {
-      void loadAll();
+      if (!loadingRef.current) {
+        void loadAll();
+      }
     }, settings.refresh_interval_secs * 1000);
     return () => window.clearInterval(timer);
   }, [settings.refresh_interval_secs, loadAll]);
@@ -295,8 +314,9 @@ export function App() {
   const updateSettings = useCallback(
     async (
       next: AppSettings,
-      options?: { triggerReload?: boolean; notice?: string | null },
+      options?: { triggerReload?: boolean; notice?: string | null; recheckUpdates?: boolean },
     ) => {
+      settingsVersionRef.current += 1;
       setSettings(next);
       try {
         const saved = await saveSettings(next);
@@ -311,11 +331,14 @@ export function App() {
         if (options?.triggerReload) {
           void loadAll();
         }
+        if (options?.recheckUpdates && isTauriRuntime() && saved.auto_check_updates !== false) {
+          void handleCheckForUpdates(true);
+        }
       } catch (err) {
         showToast(err instanceof Error ? err.message : String(err));
       }
     },
-    [loadAll, showToast],
+    [loadAll, showToast, handleCheckForUpdates],
   );
 
   const handleRefreshOne = useCallback(
@@ -325,6 +348,7 @@ export function App() {
         const updated = await refreshProvider(id);
         setProviders((prev) => prev.map((p) => (p.id === id ? updated : p)));
         setRefreshedAt(updated.updated_at);
+        setNowMs(Date.now());
       } catch (err) {
         showToast(err instanceof Error ? err.message : String(err));
       } finally {
@@ -342,7 +366,7 @@ export function App() {
         : [id, ...settings.pinned_providers];
       const currentOrder = settings.provider_order ?? [];
       const provider_order = exists
-        ? currentOrder
+        ? currentOrder.filter((x) => x !== id)
         : [id, ...currentOrder.filter((x) => x !== id)];
       void updateSettings({ ...settings, pinned_providers, provider_order });
     },
@@ -382,6 +406,7 @@ export function App() {
   );
 
   const handleProviderUpdated = useCallback((snapshot: ProviderSnapshot) => {
+    settingsVersionRef.current += 1;
     setProviders((prev) => prev.map((p) => (p.id === snapshot.id ? snapshot : p)));
     setSettings((prev) => ({
       ...prev,
@@ -391,6 +416,7 @@ export function App() {
       },
     }));
     setRefreshedAt(snapshot.updated_at);
+    setNowMs(Date.now());
   }, []);
 
   const activeVisible = useMemo(() => {
@@ -425,11 +451,7 @@ export function App() {
     let peakOwner = '';
     let soonestSec: number | null = null;
     let soonestOwner = '';
-    let totalUsd = 0;
-    let hasUsd = false;
-    let creditCurrency = 'USD';
-    let creditFallbackTotal = 0;
-    let hasFallbackCredit = false;
+    const currencyTotals = new Map<string, number>();
     const creditNames: string[] = [];
 
     for (const p of activeVisible) {
@@ -438,7 +460,7 @@ export function App() {
           peakUsed = w.used_percent;
           peakOwner = `${p.short_name} · ${w.label}`;
         }
-        const rem = getRemainingSeconds(w, nowMs);
+        const rem = getRemainingSeconds(w, nowMs, p.updated_at);
         if (rem !== null && rem > 0 && (soonestSec === null || rem < soonestSec)) {
           soonestSec = rem;
           soonestOwner = `${p.short_name} · ${w.label}`;
@@ -446,16 +468,20 @@ export function App() {
       }
       if (p.credits && p.credits.balance !== null) {
         creditNames.push(p.short_name);
-        if (p.credits.currency === 'USD') {
-          totalUsd += p.credits.balance;
-          hasUsd = true;
-        } else {
-          creditCurrency = p.credits.currency;
-          creditFallbackTotal += p.credits.balance;
-          hasFallbackCredit = true;
-        }
+        const cur = p.credits.currency || 'USD';
+        currencyTotals.set(cur, (currencyTotals.get(cur) ?? 0) + p.credits.balance);
       }
     }
+
+    const orderedCurrencies = Array.from(currencyTotals.entries()).sort(([a], [b]) => {
+      if (a === 'USD') return -1;
+      if (b === 'USD') return 1;
+      return a.localeCompare(b);
+    });
+    const creditDisplay =
+      orderedCurrencies.length > 0
+        ? orderedCurrencies.map(([cur, total]) => formatCurrency(total, cur)).join(' + ')
+        : '—';
 
     return {
       activeCount: activeVisible.length,
@@ -464,11 +490,7 @@ export function App() {
       soonestSec,
       soonestOwner,
       creditOwners: creditNames.join(' · '),
-      creditDisplay: hasUsd
-        ? formatCurrency(totalUsd, 'USD')
-        : hasFallbackCredit
-          ? formatCurrency(creditFallbackTotal, creditCurrency)
-          : '—',
+      creditDisplay,
     };
   }, [activeVisible, nowMs]);
 
@@ -979,10 +1001,14 @@ export function App() {
           onOpenReleasePage={(url) => void openExternalUrl(url)}
           onChange={(next) => {
             const tlsChanged = next.allow_insecure_tls !== settings.allow_insecure_tls;
-            void updateSettings(next, { triggerReload: tlsChanged });
+            void updateSettings(next, {
+              triggerReload: tlsChanged,
+              recheckUpdates: tlsChanged,
+            });
           }}
           onConfigureProvider={(p) => setModalProvider(p)}
           onClose={() => setSettingsTab(null)}
+          escapeEnabled={!modalProvider}
         />
       )}
 

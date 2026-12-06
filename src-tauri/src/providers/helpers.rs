@@ -110,6 +110,7 @@ pub fn seconds_until_iso(iso: &str) -> Option<i64> {
 pub async fn run_cli_hidden(program: &str, args: &[&str], timeout_secs: u64) -> Result<String, String> {
     let mut cmd = Command::new(program);
     cmd.args(args);
+    cmd.kill_on_drop(true);
     cmd.stdin(std::process::Stdio::null());
     cmd.stdout(std::process::Stdio::piped());
     cmd.stderr(std::process::Stdio::piped());
@@ -193,6 +194,11 @@ pub fn base_snapshot(
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(String::from);
+    let saved_custom_endpoint = saved
+        .and_then(|s| s.custom_endpoint.as_deref())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(String::from);
 
     ProviderSnapshot {
         id: meta.id.to_string(),
@@ -203,9 +209,10 @@ pub fn base_snapshot(
         status: ProviderStatus::NeedsSetup,
         enabled,
         configured: false,
-        has_saved_credentials: saved_key.is_some(),
+        has_saved_credentials: saved_key.is_some() || saved_custom_endpoint.is_some(),
         masked_key: saved_key.map(mask_secret),
         saved_secondary,
+        saved_custom_endpoint,
         source: "none".to_string(),
         source_detail: None,
         plan: None,

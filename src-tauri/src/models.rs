@@ -137,6 +137,7 @@ pub struct ProviderSnapshot {
     pub has_saved_credentials: bool,
     pub masked_key: Option<String>,
     pub saved_secondary: Option<String>,
+    pub saved_custom_endpoint: Option<String>,
     pub source: String,
     pub source_detail: Option<String>,
     pub plan: Option<String>,

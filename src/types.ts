@@ -63,6 +63,7 @@ export interface ProviderSnapshot {
   has_saved_credentials: boolean;
   masked_key: string | null;
   saved_secondary: string | null;
+  saved_custom_endpoint: string | null;
   source: string;
   source_detail: string | null;
   plan: string | null;

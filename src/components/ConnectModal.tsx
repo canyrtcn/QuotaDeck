@@ -39,6 +39,8 @@ export function ConnectModal({
     for (const f of provider.auth_fields) {
       if (f.key === 'secondary_value' && provider.saved_secondary) {
         init[f.key] = provider.saved_secondary;
+      } else if (f.key === 'custom_endpoint' && provider.saved_custom_endpoint) {
+        init[f.key] = provider.saved_custom_endpoint;
       } else if (f.options.length > 0) {
         init[f.key] = f.options[0].value;
       } else {
@@ -79,11 +81,9 @@ export function ConnectModal({
       if (snap.status === 'ok' || snap.status === 'warning' || snap.status === 'critical') {
         const detail =
           snap.windows.length > 0
-            ? `${snap.windows.length} ${lang === 'tr' ? 'kota penceresi okundu' : 'quota windows loaded'}`
+            ? `${snap.windows.length} ${copy.modalTestWindowsSuffix}`
             : snap.credits
-              ? lang === 'tr'
-                ? 'Bakiye bilgisi okundu'
-                : 'Credit balance loaded'
+              ? copy.modalTestCreditLoaded
               : snap.plan || copy.modalTestOk;
         setFeedback({ kind: 'ok', message: `${copy.modalTestOk} — ${detail}` });
       } else {

@@ -10,21 +10,28 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::{Emitter, Manager, PhysicalPosition, Rect, WindowEvent};
 
 #[tauri::command]
-async fn refresh_all() -> Result<DashboardState, String> {
+async fn refresh_all(app: tauri::AppHandle) -> Result<DashboardState, String> {
     let cfg = storage::load_config();
     let providers = providers::fetch_all(&cfg).await?;
-    Ok(DashboardState {
+    let state = DashboardState {
         providers,
         settings: cfg.settings,
         refreshed_at: providers::helpers::now_iso(),
         config_path: storage::config_file_path().display().to_string(),
-    })
+    };
+    let _ = app.emit("dashboard-updated", &state);
+    Ok(state)
 }
 
 #[tauri::command]
-async fn refresh_provider(provider_id: String) -> Result<ProviderSnapshot, String> {
+async fn refresh_provider(
+    app: tauri::AppHandle,
+    provider_id: String,
+) -> Result<ProviderSnapshot, String> {
     let cfg = storage::load_config();
-    providers::fetch_single(&cfg, &provider_id).await
+    let snap = providers::fetch_single(&cfg, &provider_id).await?;
+    let _ = app.emit("provider-updated", &snap);
+    Ok(snap)
 }
 
 #[tauri::command]
@@ -37,7 +44,10 @@ fn save_settings(app: tauri::AppHandle, settings: AppSettings) -> Result<AppSett
 }
 
 #[tauri::command]
-async fn save_provider_credentials(input: SaveCredentialInput) -> Result<ProviderSnapshot, String> {
+async fn save_provider_credentials(
+    app: tauri::AppHandle,
+    input: SaveCredentialInput,
+) -> Result<ProviderSnapshot, String> {
     let mut cfg = storage::load_config();
     let entry = cfg
         .credentials
@@ -63,15 +73,23 @@ async fn save_provider_credentials(input: SaveCredentialInput) -> Result<Provide
         .enabled_providers
         .insert(input.provider_id.clone(), true);
     storage::save_config(&cfg)?;
-    providers::fetch_single(&cfg, &input.provider_id).await
+    let _ = app.emit("settings-updated", &cfg.settings);
+    let snap = providers::fetch_single(&cfg, &input.provider_id).await?;
+    let _ = app.emit("provider-updated", &snap);
+    Ok(snap)
 }
 
 #[tauri::command]
-async fn delete_provider_credentials(provider_id: String) -> Result<ProviderSnapshot, String> {
+async fn delete_provider_credentials(
+    app: tauri::AppHandle,
+    provider_id: String,
+) -> Result<ProviderSnapshot, String> {
     let mut cfg = storage::load_config();
     cfg.credentials.remove(&provider_id);
     storage::save_config(&cfg)?;
-    providers::fetch_single(&cfg, &provider_id).await
+    let snap = providers::fetch_single(&cfg, &provider_id).await?;
+    let _ = app.emit("provider-updated", &snap);
+    Ok(snap)
 }
 
 #[tauri::command]
@@ -529,6 +547,24 @@ mod tests {
             storage::record_history(&mut store, "codex", &ts, (i as f64) + 1.0);
         }
         assert_eq!(store["codex"].len(), 48);
+    }
+
+    #[test]
+    fn base_snapshot_preserves_custom_endpoint() {
+        let saved = models::ProviderSecretConfig {
+            api_key: None,
+            secondary_value: None,
+            custom_endpoint: Some(" /usr/local/bin/agy ".into()),
+        };
+        let snap = providers::helpers::base_snapshot(
+            &providers::antigravity::META,
+            true,
+            Some(&saved),
+            providers::antigravity::auth_fields(),
+        );
+        assert!(snap.has_saved_credentials);
+        assert_eq!(snap.saved_custom_endpoint.as_deref(), Some("/usr/local/bin/agy"));
+        assert!(snap.masked_key.is_none());
     }
 
     #[tokio::test]

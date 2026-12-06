@@ -1,9 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUpRight, Clock, Power, RefreshCw } from 'lucide-react';
 import {
+  isTauriRuntime,
   quitApp,
   refreshAll,
   showMainWindow,
+  subscribeDashboardUpdated,
+  subscribeProviderUpdated,
   subscribeSettingsUpdated,
   subscribeTrayOpened,
 } from '../api/tauri';
@@ -60,32 +63,47 @@ export function TrayPopover() {
   const [providers, setProviders] = useState<ProviderSnapshot[]>([]);
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_TRAY_SETTINGS);
   const [refreshedAt, setRefreshedAt] = useState<string>('');
-  const [loading, setLoading] = useState<boolean>(true);
+  const [loading, setLoading] = useState<boolean>(!isTauriRuntime());
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const lastSyncedMsRef = useRef<number>(0);
+  const loadingRef = useRef<boolean>(false);
 
   const copy = useMemo(() => getCopy(settings.language), [settings.language]);
 
+  const applyDashboard = useCallback((state: { providers: ProviderSnapshot[]; settings: AppSettings; refreshed_at: string }) => {
+    setProviders(state.providers);
+    setSettings({
+      ...DEFAULT_TRAY_SETTINGS,
+      ...state.settings,
+      provider_order: state.settings.provider_order ?? [],
+    });
+    setRefreshedAt(state.refreshed_at);
+    const now = Date.now();
+    setNowMs(now);
+    lastSyncedMsRef.current = now;
+  }, []);
+
   const loadAll = useCallback(async () => {
+    if (loadingRef.current) return;
+    loadingRef.current = true;
     setLoading(true);
     try {
       const state = await refreshAll();
-      setProviders(state.providers);
-      setSettings({
-        ...DEFAULT_TRAY_SETTINGS,
-        ...state.settings,
-        provider_order: state.settings.provider_order ?? [],
-      });
-      setRefreshedAt(state.refreshed_at);
-      setNowMs(Date.now());
+      applyDashboard(state);
     } catch {
       // keep last known snapshot in tray view
     } finally {
+      loadingRef.current = false;
       setLoading(false);
     }
-  }, []);
+  }, [applyDashboard]);
 
   useEffect(() => {
-    void loadAll();
+    // Only load immediately in standalone browser preview; in Tauri the hidden
+    // tray window receives `dashboard-updated` from main and refreshes on open.
+    if (!isTauriRuntime()) {
+      void loadAll();
+    }
   }, [loadAll]);
 
   useEffect(() => {
@@ -96,10 +114,35 @@ export function TrayPopover() {
     let active = true;
     let unTray: (() => void) | null = null;
     let unSet: (() => void) | null = null;
+    let unDash: (() => void) | null = null;
+    let unProv: (() => void) | null = null;
     void subscribeTrayOpened(() => {
-      if (active) void loadAll();
+      if (!active) return;
+      setNowMs(Date.now());
+      if (Date.now() - lastSyncedMsRef.current > 60_000) {
+        void loadAll();
+      }
     }).then((fn) => {
       if (active) unTray = fn;
+      else fn();
+    });
+    void subscribeDashboardUpdated((state) => {
+      if (active) applyDashboard(state);
+    }).then((fn) => {
+      if (active) unDash = fn;
+      else fn();
+    });
+    void subscribeProviderUpdated((snap) => {
+      if (!active) return;
+      setProviders((prev) =>
+        prev.some((p) => p.id === snap.id)
+          ? prev.map((p) => (p.id === snap.id ? snap : p))
+          : prev,
+      );
+      setRefreshedAt(snap.updated_at);
+      setNowMs(Date.now());
+    }).then((fn) => {
+      if (active) unProv = fn;
       else fn();
     });
     void subscribeSettingsUpdated((next) => {
@@ -118,8 +161,10 @@ export function TrayPopover() {
       active = false;
       if (unTray) unTray();
       if (unSet) unSet();
+      if (unDash) unDash();
+      if (unProv) unProv();
     };
-  }, [loadAll]);
+  }, [loadAll, applyDashboard]);
 
   useEffect(() => {
     const tick = window.setInterval(() => setNowMs(Date.now()), 30_000);
@@ -240,7 +285,7 @@ export function TrayPopover() {
                       settings.display_mode === 'remaining'
                         ? w.remaining_percent
                         : w.used_percent;
-                    const rem = getRemainingSeconds(w, nowMs);
+                    const rem = getRemainingSeconds(w, nowMs, p.updated_at);
                     return (
                       <div key={w.id} className="tray-win">
                         <div className="tray-win-head">
@@ -260,7 +305,7 @@ export function TrayPopover() {
                         <div className="tray-track">
                           <div
                             className={`bar-fill fill-${tone}`}
-                            style={{ width: `${Math.max(2, Math.min(100, pct))}%` }}
+                            style={{ width: `${pct <= 0 ? 0 : Math.max(2, Math.min(100, pct))}%` }}
                           />
                         </div>
                       </div>

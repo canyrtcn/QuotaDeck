@@ -55,6 +55,7 @@ function buildBrowserPreviewState(): DashboardState {
         has_saved_credentials: false,
         masked_key: null,
         saved_secondary: null,
+        saved_custom_endpoint: null,
         source: 'auto',
         source_detail: '~/.codex/auth.json',
         plan: 'ChatGPT Plus',
@@ -110,6 +111,7 @@ function buildBrowserPreviewState(): DashboardState {
         has_saved_credentials: false,
         masked_key: null,
         saved_secondary: null,
+        saved_custom_endpoint: null,
         source: 'auto',
         source_detail: 'agy CLI',
         plan: 'Antigravity',
@@ -172,6 +174,7 @@ function buildBrowserPreviewState(): DashboardState {
         has_saved_credentials: true,
         masked_key: 'sk-d••••0000',
         saved_secondary: null,
+        saved_custom_endpoint: null,
         source: 'manual',
         source_detail: 'Manual API Key',
         plan: 'OpenCode Go',
@@ -222,6 +225,7 @@ function buildBrowserPreviewState(): DashboardState {
         has_saved_credentials: false,
         masked_key: null,
         saved_secondary: null,
+        saved_custom_endpoint: null,
         source: 'auto',
         source_detail: '~/.local/share/opencode/auth.json',
         plan: 'Pay-as-you-go',
@@ -253,6 +257,7 @@ function buildBrowserPreviewState(): DashboardState {
         has_saved_credentials: false,
         masked_key: null,
         saved_secondary: null,
+        saved_custom_endpoint: null,
         source: 'none',
         source_detail: null,
         plan: null,
@@ -278,6 +283,7 @@ function buildBrowserPreviewState(): DashboardState {
         has_saved_credentials: false,
         masked_key: null,
         saved_secondary: null,
+        saved_custom_endpoint: null,
         source: 'none',
         source_detail: null,
         plan: null,
@@ -303,6 +309,7 @@ function buildBrowserPreviewState(): DashboardState {
         has_saved_credentials: false,
         masked_key: null,
         saved_secondary: null,
+        saved_custom_endpoint: null,
         source: 'none',
         source_detail: null,
         plan: null,
@@ -427,16 +434,30 @@ export async function subscribeSettingsUpdated(
   return listen<AppSettings>('settings-updated', (ev) => cb(ev.payload));
 }
 
+export async function subscribeDashboardUpdated(
+  cb: (state: DashboardState) => void,
+): Promise<() => void> {
+  if (!isTauriRuntime()) return () => {};
+  return listen<DashboardState>('dashboard-updated', (ev) => cb(ev.payload));
+}
+
+export async function subscribeProviderUpdated(
+  cb: (snapshot: ProviderSnapshot) => void,
+): Promise<() => void> {
+  if (!isTauriRuntime()) return () => {};
+  return listen<ProviderSnapshot>('provider-updated', (ev) => cb(ev.payload));
+}
+
 export async function getAppVersion(): Promise<string> {
-  if (!isTauriRuntime()) return '0.1.0';
+  if (!isTauriRuntime()) return '0.1.1';
   return invoke<string>('get_app_version');
 }
 
 export async function checkForUpdates(): Promise<UpdateCheckResult> {
   if (!isTauriRuntime()) {
     return {
-      current_version: '0.1.0',
-      latest_version: '0.1.0',
+      current_version: '0.1.1',
+      latest_version: '0.1.1',
       update_available: false,
       status: 'up_to_date',
       release_name: null,

@@ -311,6 +311,15 @@ pub async fn download_and_install_update(
     let updates_dir = std::env::temp_dir().join("quotadeck-updates");
     std::fs::create_dir_all(&updates_dir)
         .map_err(|e| format!("Failed to create update staging directory: {e}"))?;
+    // Reclaim disk space from previous installers or aborted downloads
+    if let Ok(entries) = std::fs::read_dir(&updates_dir) {
+        for entry in entries.flatten() {
+            let p = entry.path();
+            if p.is_file() {
+                let _ = std::fs::remove_file(p);
+            }
+        }
+    }
     let target_path: PathBuf = updates_dir.join(&safe_name);
     let part_path = updates_dir.join(format!("{safe_name}.part"));
 
@@ -321,30 +330,56 @@ pub async fn download_and_install_update(
     let mut downloaded: u64 = 0;
     let mut last_pct: Option<u8> = None;
 
-    while let Some(chunk) = resp.chunk().await.map_err(|e| format_reqwest_error(&e))? {
-        tokio::io::AsyncWriteExt::write_all(&mut file, &chunk)
-            .await
-            .map_err(|e| format!("Failed to write update chunk: {e}"))?;
-        downloaded += chunk.len() as u64;
-        let pct = total.and_then(|t| if t > 0 { Some(((downloaded * 100) / t).min(100) as u8) } else { None });
-        if pct != last_pct || total.is_none() {
-            last_pct = pct;
-            let _ = app.emit("update-download-progress", UpdateProgressEvent {
-                downloaded,
-                total,
-                percent: pct,
+    let stream_res: Result<(), String> = async {
+        while let Some(chunk) = resp.chunk().await.map_err(|e| format_reqwest_error(&e))? {
+            tokio::io::AsyncWriteExt::write_all(&mut file, &chunk)
+                .await
+                .map_err(|e| format!("Failed to write update chunk: {e}"))?;
+            downloaded += chunk.len() as u64;
+            let pct = total.and_then(|t| {
+                if t > 0 {
+                    Some(((downloaded * 100) / t).min(100) as u8)
+                } else {
+                    None
+                }
             });
+            if pct != last_pct || total.is_none() {
+                last_pct = pct;
+                let _ = app.emit(
+                    "update-download-progress",
+                    UpdateProgressEvent {
+                        downloaded,
+                        total,
+                        percent: pct,
+                    },
+                );
+            }
         }
+        tokio::io::AsyncWriteExt::flush(&mut file)
+            .await
+            .map_err(|e| format!("Failed to flush update file: {e}"))?;
+        Ok(())
     }
+    .await;
 
-    tokio::io::AsyncWriteExt::flush(&mut file)
-        .await
-        .map_err(|e| format!("Failed to flush update file: {e}"))?;
     drop(file);
+
+    if let Err(err) = stream_res {
+        let _ = std::fs::remove_file(&part_path);
+        return Err(err);
+    }
 
     if downloaded == 0 {
         let _ = std::fs::remove_file(&part_path);
         return Err("Downloaded update file was empty".into());
+    }
+    if let Some(expected) = total {
+        if expected > 0 && downloaded != expected {
+            let _ = std::fs::remove_file(&part_path);
+            return Err(format!(
+                "Incomplete update download ({downloaded} of {expected} bytes)"
+            ));
+        }
     }
 
     std::fs::rename(&part_path, &target_path)
@@ -355,6 +390,15 @@ pub async fn download_and_install_update(
         .map_err(|e| format!("Failed to finalize update file: {e}"))?;
 
     launch_downloaded_update(app, &target_path, &safe_name)
+}
+
+#[cfg(any(target_os = "windows", target_os = "linux"))]
+fn schedule_app_exit(app: &tauri::AppHandle) {
+    let handle = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+        handle.exit(0);
+    });
 }
 
 fn launch_downloaded_update(
@@ -372,14 +416,14 @@ fn launch_downloaded_update(
                 .arg(path)
                 .spawn()
                 .map_err(|e| format!("Failed to launch MSI installer: {e}"))?;
-            app.exit(0);
+            schedule_app_exit(app);
             return Ok("Installer launched".into());
         }
         if lower.ends_with(".exe") {
             std::process::Command::new(path)
                 .spawn()
                 .map_err(|e| format!("Failed to launch installer: {e}"))?;
-            app.exit(0);
+            schedule_app_exit(app);
             return Ok("Installer launched".into());
         }
         let _ = std::process::Command::new("explorer").arg(path.parent().unwrap_or(path)).spawn();
@@ -409,7 +453,7 @@ fn launch_downloaded_update(
                         let _ = std::fs::set_permissions(&staged, std::fs::Permissions::from_mode(0o755));
                         if std::fs::rename(&staged, &dest).is_ok() {
                             let _ = std::process::Command::new(&dest).spawn();
-                            app.exit(0);
+                            schedule_app_exit(app);
                             return Ok("AppImage updated and restarting".into());
                         } else {
                             let _ = std::fs::remove_file(&staged);

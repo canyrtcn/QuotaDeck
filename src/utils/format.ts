@@ -1,6 +1,10 @@
 import type { QuotaWindow } from '../types';
 
-export function getRemainingSeconds(w: QuotaWindow, nowMs: number): number | null {
+export function getRemainingSeconds(
+  w: QuotaWindow,
+  nowMs: number,
+  updatedAt?: string | null,
+): number | null {
   if (w.reset_at) {
     const target = Date.parse(w.reset_at);
     if (!Number.isNaN(target) && target > 86_400_000) {
@@ -8,6 +12,13 @@ export function getRemainingSeconds(w: QuotaWindow, nowMs: number): number | nul
     }
   }
   if (typeof w.reset_after_seconds === 'number' && w.reset_after_seconds >= 0) {
+    if (updatedAt) {
+      const base = Date.parse(updatedAt);
+      if (!Number.isNaN(base)) {
+        const elapsed = Math.max(0, Math.floor((nowMs - base) / 1000));
+        return Math.max(0, w.reset_after_seconds - elapsed);
+      }
+    }
     return w.reset_after_seconds;
   }
   return null;
