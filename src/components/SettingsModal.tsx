@@ -292,6 +292,24 @@ export function SettingsModal({
 
             <div className="setting-row">
               <div className="setting-meta">
+                <span className="field-label">{copy.settingsLaunchAtStartup}</span>
+                <span className="setting-hint">{copy.settingsLaunchAtStartupHint}</span>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={Boolean(settings.launch_at_startup)}
+                className={`switch ${settings.launch_at_startup ? 'on' : ''}`}
+                onClick={() =>
+                  patch({ launch_at_startup: !settings.launch_at_startup })
+                }
+              >
+                <span className="switch-thumb" />
+              </button>
+            </div>
+
+            <div className="setting-row">
+              <div className="setting-meta">
                 <span className="field-label">{copy.settingsAutoUpdates}</span>
                 <span className="setting-hint">{copy.settingsAutoUpdatesHint}</span>
               </div>

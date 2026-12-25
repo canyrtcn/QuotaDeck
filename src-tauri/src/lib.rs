@@ -1,3 +1,4 @@
+pub mod autostart;
 pub mod http;
 pub mod models;
 pub mod providers;
@@ -5,17 +6,96 @@ pub mod storage;
 pub mod updater;
 
 use models::{AppSettings, DashboardState, ProviderSecretConfig, ProviderSnapshot, SaveCredentialInput};
-use tauri::menu::{Menu, MenuItem};
+use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{Emitter, Manager, PhysicalPosition, Rect, WindowEvent};
 
+const TRAY_ICON_ID: &str = "main-tray";
+
+struct TrayMenuState {
+    preview_item: MenuItem<tauri::Wry>,
+    show_item: MenuItem<tauri::Wry>,
+    autostart_item: CheckMenuItem<tauri::Wry>,
+    quit_item: MenuItem<tauri::Wry>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct TrayLabels {
+    preview: &'static str,
+    show: &'static str,
+    autostart: &'static str,
+    quit: &'static str,
+    tooltip: &'static str,
+}
+
+fn tray_labels_for_lang(lang: &str) -> TrayLabels {
+    if lang.eq_ignore_ascii_case("tr") {
+        TrayLabels {
+            preview: "Hızlı Önizleme",
+            show: "QuotaDeck'i Aç",
+            autostart: "PC Açılırken Otomatik Başla",
+            quit: "Çıkış",
+            tooltip: "QuotaDeck — AI Kota Takibi",
+        }
+    } else {
+        TrayLabels {
+            preview: "Quick Preview",
+            show: "Open QuotaDeck",
+            autostart: "Start Automatically With PC",
+            quit: "Quit",
+            tooltip: "QuotaDeck — AI Quota Monitor",
+        }
+    }
+}
+
+fn sync_tray_menu(app: &tauri::AppHandle, settings: &AppSettings) {
+    let labels = tray_labels_for_lang(&settings.language);
+    if let Some(state) = app.try_state::<TrayMenuState>() {
+        let _ = state.preview_item.set_text(labels.preview);
+        let _ = state.show_item.set_text(labels.show);
+        let _ = state.autostart_item.set_text(labels.autostart);
+        let _ = state.autostart_item.set_checked(settings.launch_at_startup);
+        let _ = state.quit_item.set_text(labels.quit);
+    }
+    if let Some(tray) = app.tray_by_id(TRAY_ICON_ID) {
+        let _ = tray.set_tooltip(Some(labels.tooltip));
+    }
+}
+
+fn toggle_autostart_from_tray(app: &tauri::AppHandle) {
+    let target = !autostart::is_enabled();
+    let mut cfg = storage::load_config();
+    match autostart::set_enabled(target) {
+        Ok(()) => {
+            cfg.settings.launch_at_startup = target;
+            let _ = storage::save_config(&cfg);
+            sync_tray_menu(app, &cfg.settings);
+            let _ = app.emit("settings-updated", &cfg.settings);
+        }
+        Err(_) => {
+            cfg.settings.launch_at_startup = autostart::is_enabled();
+            sync_tray_menu(app, &cfg.settings);
+        }
+    }
+}
+
 #[tauri::command]
 async fn refresh_all(app: tauri::AppHandle) -> Result<DashboardState, String> {
-    let cfg = storage::load_config();
+    let mut cfg = storage::load_config();
+    let os_autostart = autostart::is_enabled();
+    if cfg.settings.launch_at_startup != os_autostart {
+        cfg.settings.launch_at_startup = os_autostart;
+        let _ = storage::save_config(&cfg);
+    }
+    sync_tray_menu(&app, &cfg.settings);
     let providers = providers::fetch_all(&cfg).await?;
+    // Re-read latest persisted settings so mid-refresh language/tray toggles are not overwritten.
+    let mut latest_settings = storage::load_config().settings;
+    latest_settings.launch_at_startup = autostart::is_enabled();
+    sync_tray_menu(&app, &latest_settings);
     let state = DashboardState {
         providers,
-        settings: cfg.settings,
+        settings: latest_settings,
         refreshed_at: providers::helpers::now_iso(),
         config_path: storage::config_file_path().display().to_string(),
     };
@@ -35,10 +115,23 @@ async fn refresh_provider(
 }
 
 #[tauri::command]
-fn save_settings(app: tauri::AppHandle, settings: AppSettings) -> Result<AppSettings, String> {
+fn save_settings(app: tauri::AppHandle, mut settings: AppSettings) -> Result<AppSettings, String> {
     let mut cfg = storage::load_config();
+    let prev_autostart = cfg.settings.launch_at_startup;
+    let autostart_changed = settings.launch_at_startup != prev_autostart;
+    if autostart_changed {
+        autostart::set_enabled(settings.launch_at_startup)?;
+    } else {
+        settings.launch_at_startup = autostart::is_enabled();
+    }
     cfg.settings = settings.clone();
-    storage::save_config(&cfg)?;
+    if let Err(err) = storage::save_config(&cfg) {
+        if autostart_changed {
+            let _ = autostart::set_enabled(prev_autostart);
+        }
+        return Err(err);
+    }
+    sync_tray_menu(&app, &settings);
     let _ = app.emit("settings-updated", &settings);
     Ok(settings)
 }
@@ -316,18 +409,55 @@ fn toggle_tray_popover(app: &tauri::AppHandle, tray_rect: Rect) {
 pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
-            let preview_item = MenuItem::with_id(app, "preview", "Quick Preview", true, None::<&str>)?;
-            let show_item = MenuItem::with_id(app, "show", "Open QuotaDeck", true, None::<&str>)?;
-            let quit_item = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&preview_item, &show_item, &quit_item])?;
+            let mut cfg = storage::load_config();
+            let os_autostart = autostart::is_enabled();
+            if cfg.settings.launch_at_startup != os_autostart {
+                cfg.settings.launch_at_startup = os_autostart;
+                let _ = storage::save_config(&cfg);
+            }
+            let labels = tray_labels_for_lang(&cfg.settings.language);
 
-            let mut tray_builder = TrayIconBuilder::new()
+            let preview_item =
+                MenuItem::with_id(app, "preview", labels.preview, true, None::<&str>)?;
+            let show_item = MenuItem::with_id(app, "show", labels.show, true, None::<&str>)?;
+            let sep_top = PredefinedMenuItem::separator(app)?;
+            let autostart_item = CheckMenuItem::with_id(
+                app,
+                "autostart",
+                labels.autostart,
+                true,
+                cfg.settings.launch_at_startup,
+                None::<&str>,
+            )?;
+            let sep_bottom = PredefinedMenuItem::separator(app)?;
+            let quit_item = MenuItem::with_id(app, "quit", labels.quit, true, None::<&str>)?;
+            let menu = Menu::with_items(
+                app,
+                &[
+                    &preview_item,
+                    &show_item,
+                    &sep_top,
+                    &autostart_item,
+                    &sep_bottom,
+                    &quit_item,
+                ],
+            )?;
+
+            app.manage(TrayMenuState {
+                preview_item,
+                show_item,
+                autostart_item,
+                quit_item,
+            });
+
+            let mut tray_builder = TrayIconBuilder::with_id(TRAY_ICON_ID)
                 .menu(&menu)
                 .show_menu_on_left_click(false)
-                .tooltip("QuotaDeck — AI Quota Monitor")
+                .tooltip(labels.tooltip)
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "preview" => position_and_show_tray_popover(app, None, false),
                     "show" => open_main(app),
+                    "autostart" => toggle_autostart_from_tray(app),
                     "quit" => app.exit(0),
                     _ => {}
                 })
@@ -352,7 +482,10 @@ pub fn run() {
             if let Some(icon) = app.default_window_icon().cloned() {
                 tray_builder = tray_builder.icon(icon);
             }
-            let _ = tray_builder.build(app);
+            let tray_ok = tray_builder.build(app).is_ok();
+            if !tray_ok || !autostart::launched_from_autostart() {
+                open_main(app.handle());
+            }
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -565,6 +698,62 @@ mod tests {
         assert!(snap.has_saved_credentials);
         assert_eq!(snap.saved_custom_endpoint.as_deref(), Some("/usr/local/bin/agy"));
         assert!(snap.masked_key.is_none());
+    }
+
+    #[test]
+    fn autostart_helpers_format_and_parse_correctly() {
+        use std::path::Path;
+
+        assert_eq!(
+            autostart::format_windows_run_command(Path::new(r"C:\Program Files\QuotaDeck\quotadeck.exe")),
+            r#""C:\Program Files\QuotaDeck\quotadeck.exe" --autostart"#
+        );
+        assert_eq!(
+            autostart::format_windows_run_command(Path::new(r"\\?\C:\Users\Can\QuotaDeck.exe")),
+            r#""C:\Users\Can\QuotaDeck.exe" --autostart"#
+        );
+        assert_eq!(
+            autostart::format_windows_run_command(Path::new(r"\\?\UNC\server\share\QuotaDeck.exe")),
+            r#""\\server\share\QuotaDeck.exe" --autostart"#
+        );
+
+        assert!(autostart::is_startup_approved_bytes(&[0x00, 0, 0, 0]));
+        assert!(autostart::is_startup_approved_bytes(&[0x02, 0, 0, 0]));
+        assert!(autostart::is_startup_approved_bytes(&[0x06, 0, 0, 0]));
+        assert!(!autostart::is_startup_approved_bytes(&[0x03, 0, 0, 0]));
+        assert!(!autostart::is_startup_approved_bytes(&[0x07, 0, 0, 0]));
+        assert!(autostart::is_startup_approved_bytes(&[]));
+
+        let plist = autostart::render_macos_plist(Path::new("/Applications/QuotaDeck & Co.app/Contents/MacOS/quotadeck"));
+        assert!(plist.contains("<string>/Applications/QuotaDeck &amp; Co.app/Contents/MacOS/quotadeck</string>"));
+        assert!(plist.contains("<string>--autostart</string>"));
+        assert!(plist.contains("<key>RunAtLoad</key>"));
+
+        let desktop = autostart::render_linux_desktop_entry(Path::new("/opt/QuotaDeck 100%/quotadeck"));
+        assert!(desktop.contains(r#"Exec="/opt/QuotaDeck 100%%/quotadeck" --autostart"#));
+        assert!(desktop.contains("X-GNOME-Autostart-enabled=true"));
+    }
+
+    #[test]
+    fn tray_labels_switch_by_language() {
+        let tr = tray_labels_for_lang("tr");
+        assert_eq!(tr.preview, "Hızlı Önizleme");
+        assert_eq!(tr.autostart, "PC Açılırken Otomatik Başla");
+        assert_eq!(tr.quit, "Çıkış");
+
+        let en = tray_labels_for_lang("en");
+        assert_eq!(en.preview, "Quick Preview");
+        assert_eq!(en.autostart, "Start Automatically With PC");
+        assert_eq!(en.quit, "Quit");
+    }
+
+    #[test]
+    fn legacy_settings_json_defaults_launch_at_startup_false() {
+        let legacy = r#"{"language":"tr","theme":"dark"}"#;
+        let parsed: models::AppSettings = serde_json::from_str(legacy).expect("parse legacy settings");
+        assert_eq!(parsed.language, "tr");
+        assert!(parsed.close_to_tray);
+        assert!(!parsed.launch_at_startup);
     }
 
     #[tokio::test]

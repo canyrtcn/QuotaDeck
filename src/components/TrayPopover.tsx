@@ -28,6 +28,7 @@ const DEFAULT_TRAY_SETTINGS: AppSettings = {
   display_mode: 'remaining',
   hide_unconfigured: true,
   close_to_tray: true,
+  launch_at_startup: false,
   auto_check_updates: true,
   allow_insecure_tls: false,
   enabled_providers: {},

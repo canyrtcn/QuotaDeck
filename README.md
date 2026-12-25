@@ -1,6 +1,6 @@
 # QuotaDeck
 
-[![Version](https://img.shields.io/badge/version-0.1.0-111827?style=flat-square)](https://github.com/canyrtcn/QuotaDeck/releases)
+[![Version](https://img.shields.io/badge/version-0.1.2-111827?style=flat-square)](https://github.com/canyrtcn/QuotaDeck/releases)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-2563eb?style=flat-square)](#installation)
 [![Tauri v2](https://img.shields.io/badge/Tauri-v2-24C8DB?style=flat-square&logo=tauri&logoColor=white)](https://v2.tauri.app)
 [![Rust](https://img.shields.io/badge/Rust-1.80%2B-dea584?style=flat-square&logo=rust&logoColor=black)](https://www.rust-lang.org)
@@ -32,7 +32,7 @@ Click the system tray icon (or select **Quick Preview** from the tray menu on Li
 ## Key Features
 
 - **Zero-Config Local Discovery:** Automatically reads existing local CLI sessions (`codex`, `claude`, `agy`, `gh`, `gemini`, `qwen`, `opencode`) and standard environment variables.
-- **System Tray Quick Preview:** Closing the window minimizes cleanly to the system tray (configurable in Settings) with a compact live popover.
+- **System Tray Quick Preview & Auto-Start:** Closing the window minimizes cleanly to the system tray (configurable in Settings) with a compact live popover, localized tray menu, and optional silent launch at PC startup.
 - **In-App Release Updates:** Checks GitHub Releases automatically on startup (or manually in Settings), matches the right installer for your OS and architecture, and downloads/launches updates in-app.
 - **Clear Quota Visibility:** Switch between **Remaining %** and **Used %**, inspect absolute reset timestamps on hover, pin or drag-reorder cards, and track recent trends via sparklines.
 - **Bilingual & Dual Theme:** Instant **English / Turkish** language toggle and **Light / Dark** themes.

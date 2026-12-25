@@ -85,6 +85,7 @@ export interface AppSettings {
   display_mode: 'remaining' | 'used';
   hide_unconfigured: boolean;
   close_to_tray?: boolean;
+  launch_at_startup?: boolean;
   auto_check_updates?: boolean;
   allow_insecure_tls: boolean;
   enabled_providers: Record<string, boolean>;

@@ -21,6 +21,7 @@ const FALLBACK_SETTINGS: AppSettings = {
   display_mode: 'remaining',
   hide_unconfigured: true,
   close_to_tray: true,
+  launch_at_startup: false,
   auto_check_updates: true,
   allow_insecure_tls: false,
   enabled_providers: {},
@@ -449,15 +450,15 @@ export async function subscribeProviderUpdated(
 }
 
 export async function getAppVersion(): Promise<string> {
-  if (!isTauriRuntime()) return '0.1.1';
+  if (!isTauriRuntime()) return '0.1.2';
   return invoke<string>('get_app_version');
 }
 
 export async function checkForUpdates(): Promise<UpdateCheckResult> {
   if (!isTauriRuntime()) {
     return {
-      current_version: '0.1.1',
-      latest_version: '0.1.1',
+      current_version: '0.1.2',
+      latest_version: '0.1.2',
       update_available: false,
       status: 'up_to_date',
       release_name: null,

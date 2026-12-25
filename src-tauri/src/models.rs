@@ -182,6 +182,8 @@ pub struct AppSettings {
     pub hide_unconfigured: bool,
     #[serde(default = "default_true")]
     pub close_to_tray: bool,
+    #[serde(default)]
+    pub launch_at_startup: bool,
     #[serde(default = "default_true")]
     pub auto_check_updates: bool,
     pub allow_insecure_tls: bool,
@@ -199,6 +201,7 @@ impl Default for AppSettings {
             display_mode: "remaining".to_string(),
             hide_unconfigured: true,
             close_to_tray: true,
+            launch_at_startup: false,
             auto_check_updates: true,
             allow_insecure_tls: false,
             enabled_providers: HashMap::new(),

@@ -1,6 +1,6 @@
 [package]
 name = "quotadeck"
-version = "0.1.1"
+version = "0.1.2"
 description = "QuotaDeck - Unified AI subscription & API quota monitor"
 authors = ["QuotaDeck Contributors"]
 license = "MIT"
@@ -24,6 +24,9 @@ reqwest = { version = "0.12", default-features = false, features = ["json", "rus
 chrono = { version = "0.4", features = ["serde"] }
 dirs = "6"
 base64 = "0.22"
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.56"
 
 [profile.release]
 panic = "abort"

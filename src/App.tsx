@@ -33,6 +33,7 @@ import {
   refreshAll,
   refreshProvider,
   saveSettings,
+  subscribeSettingsUpdated,
   subscribeUpdateProgress,
   subscribeWindowResize,
   windowClose,
@@ -68,6 +69,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   display_mode: 'remaining',
   hide_unconfigured: true,
   close_to_tray: true,
+  launch_at_startup: false,
   auto_check_updates: true,
   allow_insecure_tls: false,
   enabled_providers: {},
@@ -131,7 +133,7 @@ export function App() {
   });
   const [toast, setToast] = useState<ToastState | null>(null);
   const toastTimer = useRef<number | null>(null);
-  const [appVersion, setAppVersion] = useState<string>('0.1.1');
+  const [appVersion, setAppVersion] = useState<string>('0.1.2');
   const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState<boolean>(false);
   const [installingUpdate, setInstallingUpdate] = useState<boolean>(false);
@@ -265,6 +267,28 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    let active = true;
+    let unlisten: (() => void) | null = null;
+    void subscribeSettingsUpdated((next) => {
+      if (!active) return;
+      settingsVersionRef.current += 1;
+      initialSettingsLoadedRef.current = true;
+      setSettings({
+        ...DEFAULT_SETTINGS,
+        ...next,
+        provider_order: next.provider_order ?? [],
+      });
+    }).then((fn) => {
+      if (active) unlisten = fn;
+      else fn();
+    });
+    return () => {
+      active = false;
+      if (unlisten) unlisten();
+    };
+  }, []);
+
+  useEffect(() => {
     if (loading || autoUpdateCheckedRef.current) return;
     autoUpdateCheckedRef.current = true;
     if (isTauriRuntime() && settings.auto_check_updates !== false) {
@@ -316,15 +340,18 @@ export function App() {
       next: AppSettings,
       options?: { triggerReload?: boolean; notice?: string | null; recheckUpdates?: boolean },
     ) => {
-      settingsVersionRef.current += 1;
+      const prev = settingsRef.current;
+      const reqVer = ++settingsVersionRef.current;
       setSettings(next);
       try {
         const saved = await saveSettings(next);
-        setSettings({
-          ...DEFAULT_SETTINGS,
-          ...saved,
-          provider_order: saved.provider_order ?? [],
-        });
+        if (settingsVersionRef.current === reqVer) {
+          setSettings({
+            ...DEFAULT_SETTINGS,
+            ...saved,
+            provider_order: saved.provider_order ?? [],
+          });
+        }
         if (options?.notice !== null) {
           showToast(options?.notice ?? getCopy(saved.language).settingsSavedNotice);
         }
@@ -335,6 +362,9 @@ export function App() {
           void handleCheckForUpdates(true);
         }
       } catch (err) {
+        if (settingsVersionRef.current === reqVer) {
+          setSettings(prev);
+        }
         showToast(err instanceof Error ? err.message : String(err));
       }
     },
